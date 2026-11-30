@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roadshow Scoreboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#14163a;color:#fff}
+[hidden]{display:none!important}
+nav{display:flex;position:sticky;top:0;background:#0d0f2a;z-index:2}
+nav button{flex:1;padding:14px;background:none;border:0;border-bottom:4px solid transparent;color:#aab;font-size:16px}
+nav button.on{color:#fff;border-color:#ffcc33}
+main{max-width:520px;margin:auto;padding:12px}
+input{width:100%;padding:12px;margin:6px 0;border:0;border-radius:8px;font-size:18px}
+.btn{padding:12px 16px;border:0;border-radius:8px;background:#ffcc33;color:#222;font-size:16px;font-weight:700}
+.btn.alt{background:#3a3e75;color:#fff}
+.btn:disabled{opacity:.4}
+.wide{width:100%;margin-top:8px}
+.note{padding:10px;border-radius:8px;background:#7a2d2d;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.grid button{aspect-ratio:1;border:0;border-radius:12px;background:#3a3e75;color:#fff;font-size:22px;font-weight:700}
+#hist div{padding:6px 0;border-bottom:1px solid #33366a;font-size:14px}
+#modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:12px;z-index:3}
+.box{background:#23265a;border-radius:14px;padding:16px;width:100%;max-width:380px;max-height:100%;overflow:auto}
+.box h2{margin:0 0 10px}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}
+.sign .on.plus{background:#37d67a;color:#111}
+.sign .on.minus,#submit.minus{background:#e5484d;color:#fff}
+#top{--big:min(31vw,170px);--small:min(27vw,148px);display:flex;justify-content:center;align-items:flex-start;gap:8px;margin:6px 0 24px}
+.pod{--s:var(--small);width:var(--s);text-align:center;overflow-wrap:anywhere}
+.pod.p1{--s:var(--big)}
+.pod b{display:block}
+.num{font-size:26px;margin-bottom:8px}
+.p2 .num,.p3 .num{margin-top:calc((var(--big) - var(--s))/2)}
+.pic{width:var(--s);height:var(--s);border-radius:50%;border:4px solid #fff6;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;font-size:calc(var(--s)*.34)}
+.pod .pic{margin-bottom:12px}
+.p2 .pic,.p3 .pic{margin-bottom:calc(12px + (var(--big) - var(--s))/2)}
+.heads{display:flex;gap:10px}
+.head,.item{display:flex;align-items:center;padding:0 16px}
+.head{flex:1;font-weight:800;font-size:18px;margin-bottom:12px}
+.head+.head{display:none}
+.item{min-height:64px;margin-bottom:12px;border-radius:18px;background:#fff;box-shadow:0 4px 8px #0001;font-size:18px}
+.no{width:22%;flex:none;font-weight:800}
+.nm{flex:1;min-width:0;display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.item .pic{--s:40px;flex:none;border-width:2px}
+.pts{margin-left:8px;font-weight:800;font-size:22px;color:#4a5cc4}
+#info{font-size:13px;color:#aab}
+body.board #info{color:#555}
+body.screen nav{display:none}
+body.screen main{max-width:none}
+@media(min-width:900px){
+ body.screen #cols{display:grid;grid-template-columns:2fr 3fr;gap:20px;align-items:start}
+ body.screen #top{--big:min(12.5vw,26vh);--small:min(11vw,22vh);margin-top:14vh}
+ body.screen .num,body.screen .pod b{font-size:3.2vh}
+ body.screen #rest{display:grid;grid-auto-flow:column;grid-template-rows:repeat(13,auto);grid-template-columns:1fr 1fr;column-gap:10px}
+ body.screen .head+.head{display:flex}
+ body.screen .head{margin-bottom:1vh;font-size:2vh}
+ body.screen .item{min-height:5.2vh;margin-bottom:.8vh;border-radius:1.4vh;font-size:2.2vh}
+ body.screen .item .pic{--s:4vh}
+ body.screen .pts{font-size:2.6vh}
+}
+</style>
+</head>
+<body>
+<nav>
+ <button id="tabStaff" class="on">🧑 Staff</button>
+ <button id="tabBoard">🏆 Leaderboard</button>
+</nav>
+<main>
+ <div id="preview" class="note" hidden>Preview mode: not connected to Google Sheets. Nothing is saved to a Sheet.</div>
+
+ <section id="staff">
+  <form id="login">
+   <h2>Staff name</h2>
+   <input id="name" placeholder="Your name" maxlength="30" required>
+   <button class="btn wide">Enter</button>
+  </form>
+  <div id="panel" hidden>
+   <div class="row"><span id="who"></span><button id="logout" class="btn alt">Change name</button></div>
+   <div id="locked" class="note" hidden>🔒 Scores are locked.</div>
+   <div id="status" class="row"></div>
+   <div id="grid" class="grid"></div>
+   <h3>My recent actions (this phone)</h3>
+   <div id="hist"></div>
+  </div>
+ </section>
+
+ <section id="board" hidden>
+  <div class="row"><span id="info">Loading…</span><button id="full" class="btn alt">⛶ Full screen</button></div>
+  <div id="cols">
+   <div id="top"></div>
+   <div>
+    <div class="heads">
+     <div class="head"><span class="no">Pos.</span><span class="nm">Name</span><span>Points</span></div>
+     <div class="head"><span class="no">Pos.</span><span class="nm">Name</span><span>Points</span></div>
+    </div>
+    <div id="rest"></div>
+   </div>
+  </div>
+ </section>
+</main>
+
+<div id="modal" hidden>
+ <div class="box">
+  <h2 id="mTitle"></h2>
+  <div class="sign">
+   <button type="button" id="plus" class="btn alt plus">➕ Add</button>
+   <button type="button" id="minus" class="btn alt minus">➖ Minus</button>
+  </div>
+  <input id="score" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="Points">
+  <button id="submit" class="btn wide">Submit</button>
+  <button id="close" class="btn alt wide">Cancel</button>
+  <p id="mMsg"></p>
+ </div>
+</div>
+
+<script>
+// 1) PASTE YOUR APPS SCRIPT WEB APP URL (ends with /exec) BETWEEN THE QUOTES
+const API_URL = "";
+
+const TEAMS = 25;
+const COLORS = ["#7d989c", "#a5cc66", "#1ab71a"];   // 1st, 2nd, 3rd circle colours
+
+const $ = id => document.getElementById(id);
+const memory = {};
+const load = (k, d) => { try { const v = localStorage.getItem("rs_" + k); return v ? JSON.parse(v) : (memory[k] ?? d); } catch { return memory[k] ?? d; } };
+const save = (k, v) => { memory[k] = v; try { localStorage.setItem("rs_" + k, JSON.stringify(v)); } catch {} };
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+let user = load("user", null);
+let items = load("items", []).filter(i => i.body.action === "score");          // this phone's actions: pending / saved / failed
+let data = load("board", null) || { locked: false, teams: Array.from({ length: TEAMS }, (_, i) => ({ id: i + 1, name: "Team " + (i + 1), score: 0 })) };
+const device = load("device", null) || uid().slice(-6).toUpperCase();
+save("device", device);
+let current = 0, sign = 1, view = "staff", sending = false, timer;
+
+async function api(params, body) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);
+  try {
+    const url = body ? API_URL : API_URL + "?" + new URLSearchParams({ ...params, t: Date.now() });
+    // a plain string body keeps this a "simple" request, which Apps Script accepts
+    const res = await fetch(url, body ? { method: "POST", body: JSON.stringify(body), signal: stop.signal } : { signal: stop.signal });
+    return await res.json();
+  } finally { clearTimeout(t); }
+}
+
+/* ---------- data refresh ---------- */
+async function refresh() {
+  clearTimeout(timer);
+  if (API_URL && !document.hidden) {
+    try {
+      const r = await api({ action: "board" });
+      if (!r.ok) throw 0;
+      data = { locked: r.locked, teams: r.teams };
+      save("board", data);
+      $("info").textContent = "Updated " + new Date().toLocaleTimeString();
+    } catch { $("info").textContent = "⚠️ Connection problem. Showing last data."; }
+    render();
+  }
+  // leaderboard: about every 15 s; staff page: about every 60 s
+  timer = setTimeout(refresh, (view === "board" ? 15000 : 60000) + Math.random() * 3000);
+}
+
+/* ---------- screens ---------- */
+function render() {
+  $("login").hidden = !!user;
+  $("panel").hidden = !user;
+  if (user) $("who").textContent = "👋 " + user.name + " (device " + device + ")";
+  $("locked").hidden = !data.locked;
+
+  const waiting = items.filter(i => i.status === "pending").length;
+  $("status").textContent = waiting ? "⏳ " + waiting + " waiting to send" : "✅ Nothing waiting";
+  $("hist").innerHTML = items.slice().reverse().map(i =>
+    `<div>${{ pending: "⏳", saved: "✅", failed: "❌" }[i.status]} ${esc(i.time)} · Team ${i.body.team} · ${
+      (i.body.score > 0 ? "+" : "") + i.body.score + " points"
+    }${i.why ? " · " + esc(i.why) : ""}</div>`).join("") || "<div>None yet</div>";
+  if (current) $("submit").disabled = data.locked;
+  renderBoard();
+}
+
+const initials = n => String(n).trim().split(/\s+/).slice(0, 2).map(w => Array.from(w)[0] || "").join("").toUpperCase();
+const avatar = (t, slot) => `<span class="pic" style="--c:${COLORS[slot]}">${esc(initials(t.name))}</span>`;
+
+function renderBoard() {
+  let rank = 0, prev = null;
+  const rows = data.teams.slice().sort((a, b) => b.score - a.score || a.id - b.id).map((t, i) => {
+    if (t.score !== prev) { rank = i + 1; prev = t.score; }   // equal scores share a rank
+    const slot = t.score > 0 && i < 3 ? i : -1;                // podium place
+    return { t, slot, rank: t.score !== 0 ? rank : 0 };   // minus totals are ranked too
+  });
+  $("top").innerHTML = [1, 0, 2].map(s => {                    // shown as 2nd, 1st, 3rd
+    const r = rows[s]?.slot === s ? rows[s] : null;
+    return `<div class="pod p${s + 1}"><b class="num">${r ? r.rank : s + 1}</b>
+      ${r ? avatar(r.t, s) : `<span class="pic" style="--c:#b9b5d6">?</span>`}<b>${r ? esc(r.t.name) : "—"}</b></div>`;
+  }).join("");
+  $("rest").innerHTML = rows.map(r => `<div class="item"><span class="no">${r.rank ? r.rank + "." : "–"}</span>
+    <span class="nm">${r.slot >= 0 ? avatar(r.t, r.slot) : ""}${esc(r.t.name)}</span><span class="pts">${r.t.score}</span></div>`).join("");
+}
+
+function show(v) {
+  view = v;
+  document.body.classList.toggle("board", v === "board");
+  $("staff").hidden = v !== "staff";
+  $("board").hidden = v !== "board";
+  $("tabStaff").className = v === "staff" ? "on" : "";
+  $("tabBoard").className = v === "board" ? "on" : "";
+  history.replaceState(null, "", v === "board" ? "#board" : "#staff");
+  refresh();
+}
+
+/* ---------- sending (kept on the phone until the Sheet confirms) ---------- */
+function queue(body) {
+  items.push({ status: "pending", time: new Date().toLocaleTimeString(),
+    body: { ...body, id: uid(), staff: user.name, device } });
+  store(); render(); flush();
+}
+function store() {
+  const done = items.filter(i => i.status !== "pending").slice(-10);
+  items = items.filter(i => i.status === "pending" || done.includes(i));
+  save("items", items);
+}
+async function flush() {
+  if (sending || !API_URL || !user) return;
+  sending = true;
+  let sent = false;
+  for (const item of items.filter(i => i.status === "pending")) {
+    try {
+      const r = await api(null, item.body);
+      if (r.ok) { item.status = "saved"; sent = true; }
+      else if (r.error === "LOCKED" || r.error === "BAD") { item.status = "failed"; item.why = r.error === "LOCKED" ? "Locked" : "Rejected"; }
+      else break;
+      store();
+    } catch { break; }   // offline or busy: try again later
+  }
+  sending = false;
+  render();
+  if (sent) refresh();
+}
+
+/* ---------- pop-up ---------- */
+function openTeam(id) {
+  current = id;
+  const t = data.teams.find(x => x.id === id);
+  $("mTitle").textContent = "#" + id + " " + (t ? t.name : "");
+  $("score").value = ""; $("mMsg").textContent = "";
+  pick(1);                                   // every pop-up starts on Add
+  $("modal").hidden = false;
+  render();
+}
+function pick(n) {
+  sign = n;
+  $("plus").classList.toggle("on", n > 0);
+  $("minus").classList.toggle("on", n < 0);
+  label();
+}
+// the number typed, with the chosen sign (a typed "-" also means minus)
+function points() {
+  const typed = $("score").value.trim();
+  if (!/^-?\d+$/.test(typed)) return NaN;
+  const n = Math.abs(Number(typed));
+  return typed.startsWith("-") ? -n : sign * n;
+}
+function label() {
+  const n = points(), minus = n ? n < 0 : sign < 0;
+  $("submit").textContent = n ? (minus ? "Minus " : "Add ") + Math.abs(n) + " points" : "Submit";
+  $("submit").classList.toggle("minus", minus);
+}
+function closeModal() { $("modal").hidden = true; current = 0; }
+
+/* ---------- events ---------- */
+for (let i = 1; i <= TEAMS; i++) {
+  const b = document.createElement("button");
+  b.textContent = i; b.onclick = () => openTeam(i); $("grid").append(b);
+}
+$("plus").onclick = () => pick(1);
+$("minus").onclick = () => pick(-1);
+$("login").onsubmit = e => {
+  e.preventDefault();
+  const name = $("name").value.trim();
+  if (!name) return;
+  user = { name }; save("user", user);
+  render(); flush();
+};
+$("logout").onclick = () => { user = null; save("user", null); render(); };
+$("score").oninput = label;
+$("submit").onclick = () => {
+  const n = points();
+  if (!n || Math.abs(n) > 1000) return $("mMsg").textContent = "Enter a whole number from 1 to 1000.";
+  if (data.locked) return;
+  queue({ action: "score", team: current, score: n });
+  closeModal();
+};
+$("close").onclick = closeModal;
+$("tabStaff").onclick = () => show("staff");
+$("tabBoard").onclick = () => show("board");
+$("full").onclick = () => {
+  const on = document.body.classList.toggle("screen");
+  if (on) document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen();
+  $("full").textContent = on ? "✕ Exit" : "⛶ Full screen";
+};
+document.onfullscreenchange = () => {
+  if (!document.fullscreenElement) { document.body.classList.remove("screen"); $("full").textContent = "⛶ Full screen"; }
+};
+document.onvisibilitychange = () => { if (!document.hidden) { refresh(); flush(); } };
+window.ononline = flush;
+setInterval(flush, 8000);
+
+$("preview").hidden = !!API_URL;
+if (!API_URL) $("info").textContent = "Preview mode";
+render();
+show(location.hash === "#board" ? "board" : "staff");
+flush();
+</script>
+</body>
+</html>
